@@ -1,3 +1,6 @@
+/*Author: C. Knoblauch, 12/13/2026, AI assisted.
+This program implements a fully functioning non-modular queue based on two
+stacks. A simple demonstration in main shows dequeue, enqueue, and queue_empty*/
 
 #include <stdio.h>
 #define size 100
@@ -23,6 +26,9 @@ void    enqueue(int value);
 int     dequeue();
 int     queue_fr();
 int     queue_empty();
+int     queue_full();
+void    queue_reset();
+int     queue_size();
 
 //global variables//
 int   stack_in[size];
@@ -46,7 +52,7 @@ int main(void){
     return 0;
 }
 
-//function definitions//
+//stack function definitions//
 int is_empty_in(){
     if(top_idx_in == -1)
         return 1;
@@ -73,13 +79,6 @@ int is_full_out(){
         return 1;
     else
         return 0;
-}
-
-int top_in(){
-    if(is_empty_in())
-        return -1;
-    else
-        return stack_in[top_idx_in];
 }
 
 int top_out(){
@@ -121,6 +120,7 @@ int pop_out(){
         return stack_out[top_idx_out --];
 }
 
+//queue function definitions//
 void enqueue(int value){
     push_in(value);
 }
@@ -150,4 +150,21 @@ int queue_fr(){
             push_out(pop_in());
     }
     return top_out();
+}
+
+int queue_full(){
+    if(is_full_in())
+        return 1;
+    else
+        return 0;
+}
+
+void queue_reset(){
+    reset_in();
+    reset_out();
+}
+
+int queue_size(){
+    int count = top_idx_in+top_idx_out+2;
+    return count;
 }
