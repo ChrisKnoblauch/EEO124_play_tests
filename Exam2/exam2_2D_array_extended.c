@@ -1,6 +1,5 @@
-
 #include <stdio.h>
-#include <stdlib.h> //calloc, realloc, free
+#include <stdlib.h> //malloc, free
  
 int matrix_1[3][3];
  
@@ -50,75 +49,67 @@ int main(void){
         printf("\n");
     }
  
-     /*----------------------------------------------------------------------
-    4th matrix: dynamic memory (written by Claude, AI assistant)
-    Builds a 3 x 2 matrix on the heap with malloc, fills it with a counter
-    (1..6), then grows every row to 4 columns with realloc and fills the
-    new slots with the counter times 10. Finally frees every block.
-    Layout: int ** = an array of row pointers, where each row is its own
-    separate block of ints. Rows can then be resized one at a time without
-    disturbing the values in the other rows.
+    /*----------------------------------------------------------------------
+    4th matrix: dynamic memory, pointer-to-array style (written by Claude, AI assistant)
+    One heap block holds the whole matrix, and m2 is a pointer to rows of 2 ints.
+    The column count [2] is part of m2's type, so m2 itself can't grow to 4
+    columns. To "resize", a new 3 x 4 block (m4) is allocated, the old values are
+    copied to the same [r][c] spots, the new slots are filled, and the old block
+    is freed. Each matrix is one block, so each needs exactly one free.
     ----------------------------------------------------------------------*/
-    rows = 3; //int rows: number of rows. sizeof can't measure heap memory
-              //(sizeof a pointer is just 8 bytes), so we track the size ourselves
-    cols = 2; //int cols: number of columns, also tracked by hand
+    rows = 3;  //int rows: number of rows. sizeof can't measure heap memory
+               //(sizeof a pointer is just 8 bytes), so we track the size ourselves
     int i = 1; //int i: counter that supplies the values, starting at 1
 
-    //step 1: the row-pointer array
-    int **matrix_2 = malloc(rows * sizeof(int *)); //int **matrix_2: a heap block big enough for 3 addresses
-                                                   //(one per row). No ints exist yet, only room for row addresses
-    if(matrix_2 == NULL) return 1;                 //malloc returns NULL if the memory request fails;
-                                                   //using a NULL pointer would crash, so stop here
+    //step 1: allocate the 3 x 2 matrix as one block
+    int (*m2)[2] = malloc(rows * sizeof(int[2])); //int (*m2)[2]: pointer to rows of 2 ints.
+                                                  //sizeof(int[2]) = one row = 8 bytes, so 3 rows = 24 bytes.
+                                                  //the parentheses matter: int *m2[2] would be an array of 2 pointers
+    if(m2 == NULL) return 1;                      //malloc returns NULL if the request fails; stop before using it
 
-    //step 2: allocate each row and fill it
-    for(int r=0; r<rows; ++r){                     //one pass per row
-        matrix_2[r] = malloc(cols * sizeof(int));  //int *matrix_2[r]: a heap block of 2 ints for row r;
-                                                   //malloc returns its address, stored in slot r of the pointer array
-        if(matrix_2[r] == NULL) return 1;          //stop if this row's memory could not be reserved
-        for(int c=0; c<cols; ++c)                  //one pass per column in row r
-            matrix_2[r][c] = i++;                  //postfix ++: store the current i, THEN add 1
-                                                   //so the values go 1,2 / 3,4 / 5,6
-    }
+    //step 2: fill it with the counter
+    for(int r=0; r<rows; ++r)                     //one pass per row
+        for(int c=0; c<2; ++c)                    //one pass per column (2 columns)
+            m2[r][c] = i++;                       //postfix ++: store the current i, THEN add 1 -> 1,2 / 3,4 / 5,6
+                                                  //m2[r][c] works like a normal 2D array: the compiler knows
+                                                  //each row is 2 ints wide from the [2] in m2's type
 
-    //print the original 3 x 2 matrix
-    printf("the 4th matrix has %d rows and %d columns \n", rows, cols);
-    printf("it is allocated on the heap and filled with a counter: \n");
+    printf("the 4th matrix has %d rows and %d columns \n", rows, 2);
+    printf("it is allocated on the heap as one block and filled with a counter: \n");
     for(int r=0; r<rows; ++r){
-        for(int c=0; c<cols; ++c){
-            printf("%d ", matrix_2[r][c]); //matrix_2[r] follows the row pointer, [c] picks the int in that row
+        for(int c=0; c<2; ++c){
+            printf("%d ", m2[r][c]);
         }
-        printf("\n");                      //each row on its own line
+        printf("\n");                             //each row on its own line
     }
 
-    //step 3: resize every row from 2 to 4 columns
-    int new_cols = 4; //int new_cols: the new column count. Rows stay at 3,
-                      //so the row-pointer array doesn't change; only each row grows
-    for(int r=0; r<rows; ++r){
-        int *tmp = realloc(matrix_2[r], new_cols * sizeof(int)); //int *tmp: ask for row r to become 4 ints.
-                                                    //realloc keeps the 2 old values and adds 2 new slots
-        if(tmp == NULL) return 1;   //on failure realloc returns NULL but does NOT free the old row,
-                                    //which is why we use tmp: matrix_2[r] still points to the old row
-        matrix_2[r] = tmp;          //success: store the new address (realloc may have moved the row elsewhere)
-        for(int c=cols; c<new_cols; ++c)   //only the NEW columns (2 and 3); the old values are already there
-            matrix_2[r][c] = 10 * i++;     //new slots hold garbage until set: store i*10, then add 1
-                                           //so the new values go 70,80 / 90,100 / 110,120
+    //step 3: "resize" to 3 x 4 with a new block (realloc can't change the [2] in m2's type)
+    int (*m4)[4] = malloc(rows * sizeof(int[4])); //int (*m4)[4]: pointer to rows of 4 ints; 3 rows * 16 bytes = 48 bytes
+    if(m4 == NULL){                               //if this fails, m2 is still allocated...
+        free(m2);                                 //...so free it before quitting (no leak)
+        return 1;
     }
-    cols = new_cols; //update the size only after every row was resized successfully
-
-    //print the resized 3 x 4 matrix
-    printf("after realloc the 4th matrix has %d rows and %d columns: \n", rows, cols);
     for(int r=0; r<rows; ++r){
-        for(int c=0; c<cols; ++c){
-            printf("%d ", matrix_2[r][c]);
+        for(int c=0; c<2; ++c)
+            m4[r][c] = m2[r][c];                  //copy each old value to the same [r][c] spot in the new block
+        for(int c=2; c<4; ++c)
+            m4[r][c] = 10 * i++;                  //new columns 2 and 3 hold garbage until set: store i*10, then add 1
+                                                  //-> 70,80 / 90,100 / 110,120
+    }
+    free(m2);  //the old 3 x 2 block is no longer needed: one block, one free
+    m2 = NULL; //its address is now invalid (dangling); NULL prevents accidental reuse
+
+    printf("after resizing, the 4th matrix has %d rows and %d columns: \n", rows, 4);
+    for(int r=0; r<rows; ++r){
+        for(int c=0; c<4; ++c){
+            printf("%d ", m4[r][c]);
         }
         printf("\n");
     }
 
-    //step 4: free every block (1 pointer array + 3 rows = 4 blocks)
-    for(int r=0; r<rows; ++r) free(matrix_2[r]); //free each row FIRST: their addresses live in matrix_2,
-                                                 //so freeing matrix_2 first would lose them (memory leak)
-    free(matrix_2);   //then free the row-pointer array itself
-    matrix_2 = NULL;  //the freed address is now invalid (dangling); NULL prevents accidental reuse
- 
+    //step 4: free the new block (one block, one free)
+    free(m4);
+    m4 = NULL;
+
     return 0;
 }
